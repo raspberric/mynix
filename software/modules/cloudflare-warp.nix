@@ -6,27 +6,32 @@
   services.cloudflare-warp = {
     enable = true;
     # Older releases leave the APT pool but remain on the versioned download endpoint.
-    package = pkgs.cloudflare-warp.overrideAttrs (old: {
-      src = old.src.overrideAttrs (_: {
-        urls = ["https://downloads.cloudflareclient.com/v1/download/noble-intel/version/${old.version}"];
-      });
-    });
+    package = pkgs.cloudflare-warp.overrideAttrs (
+      old:
+        assert lib.assertMsg
+        (old.version == "2026.3.846.0" && pkgs.stdenv.hostPlatform.system == "x86_64-linux")
+        "The WARP systemd-version binary patch must be reviewed for this version/platform"; {
+          src = old.src.overrideAttrs (_: {
+            urls = ["https://downloads.cloudflareclient.com/v1/download/noble-intel/version/${old.version}"];
+          });
+          nativeBuildInputs = (old.nativeBuildInputs or []) ++ [pkgs.python3];
+          # Patch the ELF before upstream postInstall wraps warp-svc in a shell script.
+          postInstall =
+            ''
+              python3 -B ${./cloudflare-warp}/patch_systemd_version.py "$out/bin/warp-svc"
+            ''
+            + (old.postInstall or "");
+          postInstallCheck =
+            (old.postInstallCheck or "")
+            + ''
+              python3 -B ${./cloudflare-warp}/test_systemd_version.py "$out/bin/.warp-svc-wrapped"
+            '';
+        }
+    );
   };
 
   services.resolved.enable = true;
   networking.networkmanager.dns = "systemd-resolved";
-
-  # WARP requires a '-' in systemd's D-Bus Version property. A conventional
-  # vendor suffix enables its native resolved integration without changing the
-  # source version or DNS policy. This requires a local systemd rebuild.
-  systemd.package = pkgs.systemd.overrideAttrs (old: {
-    mesonFlags = map (
-      flag:
-        if lib.hasPrefix "-Dversion-tag=" flag
-        then lib.mesonOption "version-tag" "${old.version}-nixos"
-        else flag
-    ) old.mesonFlags;
-  });
 
   systemd.services.cloudflare-warp = {
     requires = ["systemd-resolved.service"];
