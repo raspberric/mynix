@@ -18,13 +18,13 @@
           # Patch the ELF before upstream postInstall wraps warp-svc in a shell script.
           postInstall =
             ''
-              python3 -B ${./cloudflare-warp}/patch_systemd_version.py "$out/bin/warp-svc"
+              python3 -B ${./.}/patch_systemd_version.py "$out/bin/warp-svc"
             ''
             + (old.postInstall or "");
           postInstallCheck =
             (old.postInstallCheck or "")
             + ''
-              python3 -B ${./cloudflare-warp}/test_systemd_version.py "$out/bin/.warp-svc-wrapped"
+              python3 -B ${./.}/test_systemd_version.py "$out/bin/.warp-svc-wrapped"
             '';
         }
     );
