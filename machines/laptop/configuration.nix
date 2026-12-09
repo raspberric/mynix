@@ -17,7 +17,10 @@
   programs.dconf.profiles.user.databases = [
     {
       settings."org/gnome/shell" = {
-        enabled-extensions = [pkgs.gnomeExtensions.draw-on-gnome.extensionUuid];
+        enabled-extensions = [
+          pkgs.gnomeExtensions.draw-on-gnome.extensionUuid
+          "breezydesktop@xronlinux.com"
+        ];
       };
     }
   ];
