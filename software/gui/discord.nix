@@ -6,7 +6,8 @@
 
   discordConfigured = pkgs.discord.override {
     withOpenASAR = true;
-    withVencord = true;
+    # Vencord currently crashes the web client before Discord can render.
+    withVencord = false;
   };
 
   discordWrapper = pkgs.writeShellApplication {
