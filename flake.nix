@@ -102,7 +102,7 @@
           ./software/services/srb-id.nix
           ./machines/laptop/hardware.nix
           ./software/gaming.nix
-          ./software/gui/discord-volume-fix.nix
+          ./software/gui/discord/discord-volume-fix.nix
           ./software/common/sessionVariables.nix
           ./software/devshells/nix-ld.nix
           (import ./software/lanzaboote {
