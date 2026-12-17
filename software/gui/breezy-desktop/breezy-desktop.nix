@@ -1,5 +1,5 @@
 {pkgs, ...}: let
-  breezy = pkgs.callPackage ../gui/breezy-desktop/package.nix {};
+  breezy = pkgs.callPackage ./package.nix {};
 in {
   environment.systemPackages = [breezy];
   services.udev.packages = [breezy];

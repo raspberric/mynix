@@ -98,7 +98,7 @@
           ./software/modules/optimize.nix
           ./software/modules/tailscale.nix
           ./software/modules/cloudflare-warp
-          ./software/modules/breezy-desktop.nix
+          ./software/gui/breezy-desktop/breezy-desktop.nix
           ./software/services/srb-id.nix
           ./machines/laptop/hardware.nix
           ./software/gaming.nix

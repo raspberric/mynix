@@ -1,6 +1,6 @@
 # Breezy Desktop on the laptop
 
-The laptop imports `software/modules/breezy-desktop.nix`, which installs Breezy
+The laptop imports `software/gui/breezy-desktop/breezy-desktop.nix`, which installs Breezy
 Desktop 2.12.4, its matching XR driver and vendor libraries, USB access rules,
 and the GNOME extension. The extension supports GNOME 46–51. This package is
 currently pinned to the upstream x86_64 release archives.
