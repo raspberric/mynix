@@ -5,6 +5,19 @@ in {
   services.udev.packages = [breezy];
   boot.kernelModules = ["uinput"];
 
+  # Breezy and draw-on-gnome share the enabled-extensions key, so one dconf
+  # database owns the whole list.
+  programs.dconf.profiles.user.databases = [
+    {
+      settings."org/gnome/shell" = {
+        enabled-extensions = [
+          pkgs.gnomeExtensions.draw-on-gnome.extensionUuid
+          breezy.extensionUuid
+        ];
+      };
+    }
+  ];
+
   systemd.user.services.xr-driver = {
     description = "Breezy Desktop XR glasses driver";
     wantedBy = ["graphical-session.target"];
