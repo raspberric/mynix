@@ -1,7 +1,7 @@
 {pkgs, ...}: let
-  ghosttyConfigured = import ./gui/ghostty.nix {inherit pkgs;};
-  discordConfigured = import ./gui/discord.nix {inherit pkgs;};
-  okularConfigured = import ./gui/okular.nix {inherit pkgs;};
+  ghosttyConfigured = import ./ghostty.nix {inherit pkgs;};
+  discordConfigured = import ./discord.nix {inherit pkgs;};
+  okularConfigured = import ./okular.nix {inherit pkgs;};
 in
   pkgs.symlinkJoin {
     name = "gui";

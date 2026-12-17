@@ -74,7 +74,7 @@
         swapMax = "512M";
       };
     };
-    gui = import ./software/gui.nix {inherit pkgs;};
+    gui = import ./software/gui {inherit pkgs;};
     unstable = import nixpkgs-unstable {inherit system;};
     herdrConfigured = import ./software/common/herdr/herdr.nix {
       inherit pkgs;
