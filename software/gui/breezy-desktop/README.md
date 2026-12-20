@@ -66,6 +66,17 @@ After changing USB rules, unplug and reconnect the glasses. If there is no image
 even with the XR effect disabled, check the USB-C port's video support and cable
 before troubleshooting tracking.
 
+If Breezy shows no connected glasses and the driver repeatedly exits, check
+`~/.local/state/xr_driver/driver.log`. For Luma Ultra, **Cannot open device**,
+**jcx start failed**, and a segmentation fault can indicate missing USB access.
+Video output can still work when the tracking SDK cannot access the USB device.
+
+The package patches VITURE's add-only USB rule to also grant `uaccess` on later
+device events. Otherwise, the current tag can disappear and access may not
+transfer from GDM to the logged-in user. After rebuilding, reconnect the glasses
+while logged in and run `systemctl --user restart xr-driver`. Reconnecting while
+logged in can also temporarily restore access before rebuilding.
+
 If the app says **No license found** and the driver log says **No hardwareId
 found**, connect to Wi-Fi and restart the driver:
 

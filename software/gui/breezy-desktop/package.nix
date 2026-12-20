@@ -88,6 +88,11 @@ in
       cp xr_driver/udev/*.rules "$out/lib/udev/rules.d/"
       substituteInPlace "$out/lib/udev/rules.d/70-uinput-xr.rules" \
         --replace-fail 'SUBSYSTEM=="misc" MODE' 'SUBSYSTEM=="misc", MODE'
+      # Keep USB access on change/bind events, including across the GDM login.
+      # An add-only rule drops the current uaccess tag and leaves the SDK unable
+      # to open the Luma Ultra's control device.
+      substituteInPlace "$out/lib/udev/rules.d/70-viture-xr.rules" \
+        --replace-fail 'ACTION=="add"' 'ACTION!="remove"'
 
       extensionDir="$out/share/gnome-shell/extensions/${extensionUuid}"
       mkdir -p "$extensionDir"
