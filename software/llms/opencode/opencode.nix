@@ -10,7 +10,7 @@ pkgs.writeShellApplication {
   text = ''
     # Create a writable configuration directory
     CONFIG_DIR="$HOME/.config/${profile}"
-    mkdir -p "$CONFIG_DIR/skills" "$CONFIG_DIR/plugin"
+    mkdir -p "$CONFIG_DIR/skills"
 
     # Copy the immutable config to the writable location
     # We use -f to force overwrite so the Nix config is strictly declarative
@@ -23,10 +23,6 @@ pkgs.writeShellApplication {
     # Copy skills
     cp -rf "${./skills}/"* "$CONFIG_DIR/skills/" || true
     chmod -R u=rwX,go=rX "$CONFIG_DIR/skills/"* || true
-
-    # Copy local plugins
-    cp -f "${./plugin/agent-memory.ts}" "$CONFIG_DIR/plugin/agent-memory.ts" || true
-    chmod 644 "$CONFIG_DIR/plugin/agent-memory.ts"
 
     # This repo is system config, not an opencode project config. Avoid creating
     # or loading $HOME/config/.opencode when opencode is launched from here.
