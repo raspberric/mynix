@@ -11,8 +11,25 @@ pkgs.python314Packages.buildPythonApplication (finalAttrs: {
 
   build-system = [pkgs.python314Packages.hatchling];
 
+  postPatch = ''
+    # sys.argv[0] is a Nix shell wrapper, which Python cannot run on restart.
+    substituteInPlace a0lite/extensions/commands.py \
+      --replace-fail '[sys.executable, sys.argv[0], *argv]' \
+      '[sys.executable, str(paths.ROOT / "__main__.py"), *argv]'
+  '';
+
   # The terminal tool launches bash by name.
   makeWrapperArgs = ["--prefix PATH : ${pkgs.lib.makeBinPath [pkgs.bash]}"];
+
+  checkPhase = ''
+    runHook preCheck
+    export HOME="$(mktemp -d)"
+    export A0LITE_HOME="$HOME/.a0lite"
+    for command in a0 a0lite; do
+      "$out/bin/$command" reload help
+    done
+    runHook postCheck
+  '';
 
   pythonImportsCheck = ["a0lite.__main__"];
 
