@@ -21,6 +21,12 @@ pkgs.python314Packages.buildPythonApplication (finalAttrs: {
   # The terminal tool launches bash by name.
   makeWrapperArgs = ["--prefix PATH : ${pkgs.lib.makeBinPath [pkgs.bash]}"];
 
+  postInstall = ''
+    cp -r --no-preserve=mode \
+      ${../opencode/skills/matt-pocock/skills}/{engineering,productivity,misc,in-progress}/*/ \
+      "$out/${pkgs.python314.sitePackages}/a0lite/skills/"
+  '';
+
   checkPhase = ''
     runHook preCheck
     export HOME="$(mktemp -d)"
