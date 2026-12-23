@@ -5,10 +5,10 @@
 }: let
   # Pinned to Anthropic's stable channel; checksum from the release manifest.
   claudeCode = pkgs.claude-code.overrideAttrs (finalAttrs: _prev: {
-    version = "2.1.311";
+    version = "2.1.352";
     src = pkgs.fetchurl {
       url = "https://downloads.claude.ai/claude-code-releases/${finalAttrs.version}/linux-x64/claude";
-      hash = "sha256-htwfzGlJgVnq8V9EZhPoRwEPkDa/u9/9TEk1C+hImto=";
+      hash = "sha256-i8lKhG02U1HFicPiSbPBXeD0+nsX4yuQOtE32c/fovo=";
     };
   });
   launchClaude =

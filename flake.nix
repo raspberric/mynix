@@ -14,7 +14,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     opencodeFlake = {
-      url = "github:anomalyco/opencode?rev=aec0b9a6d8898f68f923aaf08b7306d931fd9d76";
+      url = "github:anomalyco/opencode?rev=224ee6e2b793f63aec5e52a31f3a96ae7349a738";
     };
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     herdrFlake.url = "github:ogulcancelik/herdr/v0.7.1";
