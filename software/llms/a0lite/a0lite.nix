@@ -25,6 +25,11 @@ pkgs.python314Packages.buildPythonApplication (finalAttrs: {
     cp -r --no-preserve=mode \
       ${../opencode/skills/matt-pocock/skills}/{engineering,productivity,misc,in-progress}/*/ \
       "$out/${pkgs.python314.sitePackages}/a0lite/skills/"
+
+    if [ -s ${./system-prompt.md} ]; then
+      printf '\n\n' >> "$out/${pkgs.python314.sitePackages}/a0lite/prompts/system.md"
+      cat ${./system-prompt.md} >> "$out/${pkgs.python314.sitePackages}/a0lite/prompts/system.md"
+    fi
   '';
 
   checkPhase = ''
