@@ -1,12 +1,12 @@
 {pkgs, ...}:
 pkgs.python314Packages.buildPythonApplication (finalAttrs: {
   pname = "a0lite";
-  version = "0.16.0";
+  version = "0.19.0";
   pyproject = true;
 
   src = pkgs.fetchPypi {
     inherit (finalAttrs) pname version;
-    hash = "sha256-9z6tI7m5dq4IMtmPcIXHcL1PEQ9TVWRSgkbtqJT5qnI=";
+    hash = "sha256-or9fduJflpy7v1i4l/l4ORAijyQ5MZDF9r1h+BonJMA=";
   };
 
   build-system = [pkgs.python314Packages.hatchling];
