@@ -1,7 +1,4 @@
-{
-  pkgs,
-  ...
-}: {
+{pkgs, ...}: {
   boot.loader.systemd-boot.enable = true;
   boot.loader.systemd-boot.configurationLimit = 10;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -65,6 +62,8 @@
     enable = true;
     plugins = [pkgs.ccid];
   };
+
+  programs.zoxide.enable = true;
 
   system.stateVersion = "25.05";
 }
