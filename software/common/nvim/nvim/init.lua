@@ -1,6 +1,6 @@
 vim.opt.relativenumber = true
 
-if vim.env.HERDR_ENV == "1" then
+if vim.env.HERDR_ENV == "1" and vim.fn.executable("wl-copy") == 0 and vim.fn.executable("xclip") == 0 then
   local osc52_copy = require("vim.ui.clipboard.osc52").copy("+")
   local clipboard_cache = { lines = {}, regtype = "v" }
 
