@@ -30,7 +30,7 @@ in {
     }
     {
       assertion = lib.hasPrefix "/dev/disk/by-id/" vpsInstance.disk;
-      message = "Use a stable /dev/disk/by-id path for the Contabo VPS disk.";
+      message = "Use a stable /dev/disk/by-id path for the VPS disk.";
     }
     {
       assertion = builtins.match ".*-part[0-9]+" vpsInstance.disk == null;

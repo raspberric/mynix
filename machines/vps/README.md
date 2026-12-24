@@ -1,4 +1,4 @@
-# Contabo VPS
+# VPS
 
 This configuration has two separate workflows:
 
@@ -43,7 +43,7 @@ nixos-rebuild switch \
   --ask-sudo-password
 ```
 
-For bootloader or network changes, keep Contabo console access open and use
+For bootloader or network changes, keep provider console access open and use
 `nixos-rebuild boot` instead of `switch`, then reboot deliberately.
 
 The password hash already exists on the VPS. Do not run the password helper or
@@ -144,9 +144,9 @@ configuration.
 
 ### 1. Connect To Temporary Linux
 
-Create an `x86_64` Contabo VPS with at least 2 GiB RAM and a temporary Ubuntu
+Create an `x86_64` VPS with at least 2 GiB RAM and a temporary Ubuntu
 installation. Record its exact IPv4 address, prefix length, and gateway from the
-Contabo panel.
+provider panel.
 
 Use one local SSH key pair for temporary root access and final `xpo` access:
 
@@ -155,7 +155,7 @@ export SERVER_IPV4="YOUR_SERVER_IPV4"
 export SSH_KEY="$HOME/.ssh/id_ed25519"
 ```
 
-If Contabo initially provides only a root password, install the public key once:
+If the provider initially provides only a root password, install the public key once:
 
 ```bash
 ssh-copy-id -i "$SSH_KEY.pub" "root@$SERVER_IPV4"
@@ -180,7 +180,7 @@ nix run .#vps-kexec-probe -- \
   "root@$SERVER_IPV4"
 ```
 
-If Ubuntu fails, boot Contabo rescue mode and rerun the probe. Rescue mode is
+If Ubuntu fails, boot the provider’s rescue mode and rerun the probe. Rescue mode is
 not required when temporary Ubuntu passes.
 
 ### 3. Generate `instance.nix`
@@ -213,7 +213,7 @@ Review `machines/vps/instance.nix` manually:
 - Confirm `disk` is the intended whole-disk `/dev/disk/by-id/...` path.
 - Confirm `bootMode` is `bios` or `uefi`.
 - Confirm `interface` is the default network interface.
-- Replace observed IPv4 values with exact Contabo panel values when they differ.
+- Replace observed IPv4 values with exact provider panel values when they differ.
 - Confirm your public key exists in `machines/vps/authorized-keys.nix`.
 
 Verify the selected disk against the temporary host:
@@ -224,7 +224,7 @@ ssh -i "$SSH_KEY" "root@$SERVER_IPV4" \
   "readlink -f '$DISK'; lsblk -dn -o NAME,PATH,SIZE,TYPE,MODEL,SERIAL '$DISK'"
 ```
 
-The result must have `TYPE` equal to `disk`, match the expected Contabo disk,
+The result must have `TYPE` equal to `disk`, match the expected VPS disk,
 and not end in `-partN`.
 
 Set `deploymentReady = true` only after every value is verified. Commit and push
@@ -260,7 +260,7 @@ nix flake check
 nix build .#nixosConfigurations.vps.config.system.build.toplevel
 ```
 
-Both commands must pass. Keep Contabo console or rescue access available, then
+Both commands must pass. Keep provider console or rescue access available, then
 run the destructive installation:
 
 ```bash
@@ -275,7 +275,7 @@ This erases the selected disk, installs the bootloader and NixOS, then reboots.
 
 ### 7. Verify NixOS
 
-Through the Contabo console, display the new server fingerprints:
+Through the provider console, display the new server fingerprints:
 
 ```bash
 for key in /etc/ssh/ssh_host_*_key.pub; do
@@ -313,7 +313,7 @@ password helper deletes its temporary secret tree.
 
 ## Post-Install Hardening
 
-After verifying NixOS firewall and SSH, optionally assign a Contabo firewall as
+After verifying NixOS firewall and SSH, optionally assign a provider firewall as
 an external defense-in-depth layer:
 
 - Allow TCP port `22` for SSH.
@@ -321,12 +321,12 @@ an external defense-in-depth layer:
 - Optionally allow UDP port `41641` for direct Tailscale connections.
 - Drop other unsolicited inbound traffic.
 
-Keep Contabo console access open while applying provider firewall rules, then
+Keep provider console access open while applying provider firewall rules, then
 verify another SSH connection. Tailscale can use DERP relays without UDP 41641.
 
 ## Recovery And Maintenance
 
-- Boot Contabo rescue mode if normal SSH fails.
+- Boot the provider’s rescue mode if normal SSH fails.
 - Keep `/etc/nixos/secrets/xpo-password-hash`; every activation reads it.
 - A manual `passwd` change is overwritten on the next activation unless this
   hash file is updated too.
