@@ -1,10 +1,8 @@
 # VPS
 
-This configuration has two separate workflows:
-
-- For routine updates, use `nixos-rebuild` from the workstation or on the VPS.
-- For a new installation or a reinstall, use `nixos-anywhere`. This erases the
-  target disk. See [Install or Reinstall NixOS](#install-or-reinstall-nixos).
+- **Updates:** use `nixos-rebuild` from the workstation or VPS.
+- **Install or reinstall:** use [nixos-anywhere](#install-or-reinstall-nixos).
+  This erases the target disk.
 
 `machines/vps/instance.nix` contains reviewed machine facts and must remain
 committed with `deploymentReady = true` after installation. SSH public keys live
@@ -15,15 +13,11 @@ Run workstation commands from the repository root unless stated otherwise.
 
 ## Rebuild From Workstation
 
-This is the preferred routine for a small VPS: configuration builds locally,
-then its closure is copied and activated remotely. Root SSH remains disabled;
-activation uses `xpo` and asks for the sudo password.
+The preferred update method builds locally and activates remotely as `xpo`.
+Root SSH is disabled. `xpo` is a trusted Nix user and therefore has
+root-equivalent control through the Nix daemon.
 
-The VPS config makes `xpo` a trusted Nix user so it can import custom paths
-built on the workstation. Nix trusted users have root-equivalent control through
-the daemon; this is appropriate only because `xpo` is the sole administrator.
-
-From the workstation repository:
+From the workstation:
 
 ```bash
 export SERVER_IPV4="YOUR_SERVER_IPV4"
@@ -46,11 +40,10 @@ nixos-rebuild switch \
 For bootloader or network changes, keep provider console access open and use
 `nixos-rebuild boot` instead of `switch`, then reboot deliberately.
 
-The password hash already exists on the VPS. Do not run the password helper or
-pass `--extra-files` again for normal rebuilds.
+Do not run the password helper or pass `--extra-files` for normal rebuilds.
 
-An existing VPS that predates the trusted-user setting must apply it once from
-inside VPS before workstation pushes can succeed:
+If the VPS predates the trusted-user setting, apply it once on the VPS before
+using workstation builds:
 
 ```bash
 cd "$HOME/config"
@@ -60,22 +53,22 @@ sudo nixos-rebuild switch --flake .#vps
 
 ## Rebuild On The VPS
 
-The repository is public, but nixos-anywhere installs only the built system, not
-the source checkout. Connect from the workstation:
+`nixos-anywhere` does not install the source checkout. Connect from the
+workstation:
 
 ```bash
 ssh -i "$SSH_KEY" "xpo@$SERVER_IPV4"
 ```
 
-Then clone the repository inside VPS:
+Clone the repository on the VPS once:
 
 ```bash
 git clone https://github.com/raspberric/mynix.git "$HOME/config"
 cd "$HOME/config"
 ```
 
-For each later update, push the reviewed commit from the workstation, then run
-inside VPS:
+For each update, push the reviewed commit from the workstation, then run on
+the VPS:
 
 ```bash
 cd "$HOME/config"
@@ -86,36 +79,28 @@ nixos-rebuild dry-activate --flake .#vps --sudo
 nixos-rebuild switch --flake .#vps --sudo
 ```
 
-Do not rerun `vps-facts`: committed `instance.nix` is the machine definition,
-not data to regenerate during updates.
+Do not rerun `vps-facts` for updates; use the committed `instance.nix`.
 
 ## Rebuild Safety
 
-Both rebuild methods evaluate the same `nixosConfigurations.vps` and produce the
-same result when they use the same commit and `flake.lock`.
-
-Normal `nixos-rebuild` does not format or repartition disks. Disko is destructive
-only when invoked explicitly, including through the initial nixos-anywhere Disko
-phase. Changing `disk-config.nix` alone also does not migrate an existing disk.
-
-Never use `nixos-anywhere` for routine updates.
+Both methods use the same configuration when the commit and `flake.lock` match.
+`nixos-rebuild` does not format disks, and changing `disk-config.nix` does not
+migrate them. Explicit Disko runs, including `nixos-anywhere` installation, are
+destructive. Never use `nixos-anywhere` for routine updates.
 
 ## Hermes Agent
 
-The VPS runs Hermes as the unprivileged `hermes` system user. It uses the
-localhost-only LiteLLM `free-coding` pool and runs every terminal tool call in
-a rootless, resource-limited Podman sandbox. Neither Hermes nor LiteLLM opens
-a public firewall port.
+Hermes runs as the unprivileged `hermes` user. It uses the localhost-only
+LiteLLM `free-coding` pool and a rootless, resource-limited Podman sandbox for
+terminal calls. Neither service opens a public firewall port.
 
-After deploying the configuration, connect over SSH as `xpo` and use the
-shared CLI state directly:
+After deployment, connect as `xpo` and run:
 
 ```bash
 hermes
 ```
 
-The gateway starts at boot. Starting it also starts its required LiteLLM
-dependency:
+The gateway starts at boot and starts LiteLLM as a dependency:
 
 ```bash
 sudo systemctl start hermes-agent
@@ -133,10 +118,8 @@ starting Hermes:
 sudo -u hermes env XDG_RUNTIME_DIR=/run/hermes-agent podman info
 ```
 
-Hermes sandbox containers are deliberately isolated from host project
-directories. To let an agent work on a repository, clone it from within the
-Hermes session or add an explicit, reviewed volume mount to the Hermes service
-configuration.
+Sandboxes cannot access host projects by default. Clone a repository inside
+the Hermes session or add a reviewed volume mount to the service.
 
 ## Install or Reinstall NixOS
 
@@ -155,7 +138,7 @@ export SERVER_IPV4="YOUR_SERVER_IPV4"
 export SSH_KEY="$HOME/.ssh/id_ed25519"
 ```
 
-If the provider initially provides only a root password, install the public key once:
+If the provider gives you only a root password, install the public key:
 
 ```bash
 ssh-copy-id -i "$SSH_KEY.pub" "root@$SERVER_IPV4"
@@ -180,8 +163,7 @@ nix run .#vps-kexec-probe -- \
   "root@$SERVER_IPV4"
 ```
 
-If Ubuntu fails, boot the provider’s rescue mode and rerun the probe. Rescue mode is
-not required when temporary Ubuntu passes.
+If Ubuntu fails the probe, boot the provider’s rescue mode and try again.
 
 ### 3. Generate `instance.nix`
 
@@ -193,9 +175,8 @@ nix run .#vps-facts -- \
   "root@$SERVER_IPV4"
 ```
 
-This replaces `machines/vps/instance.nix` and writes
-`deploymentReady = false`. It is an initial provisioning helper, not part of
-routine rebuilds.
+This replaces `machines/vps/instance.nix` and sets `deploymentReady = false`.
+Use it only for provisioning.
 
 If multiple physical disks exist, select one explicitly:
 
@@ -233,15 +214,15 @@ same source. Public IP addresses and SSH public keys are not secrets.
 
 ### 5. Prepare Sudo Password
 
-The final SSH service accepts keys only. User `xpo` still needs a password for
-`sudo`. In terminal 1 on the workstation, run:
+SSH uses keys only, but `xpo` needs a password for `sudo`. In workstation
+terminal 1, run:
 
 ```bash
 nix run .#vps-password-hash
 ```
 
-The helper creates a protected temporary tree, prints an `export secret_dir=...`
-command, and waits. Leave it running.
+Leave the helper running. It creates a protected temporary directory and prints
+an `export secret_dir=...` command.
 
 In terminal 2, copy the printed export and restore the other variables:
 
@@ -271,7 +252,7 @@ nix run .#nixos-anywhere -- \
   --extra-files "$secret_dir"
 ```
 
-This erases the selected disk, installs the bootloader and NixOS, then reboots.
+The installer erases the disk, installs NixOS and the bootloader, then reboots.
 
 ### 7. Verify NixOS
 
@@ -308,21 +289,19 @@ df -h
 Expected secret ownership and mode are `root:root 600`. Enroll Tailscale with
 `sudo tailscale up`, then verify one more fresh SSH login.
 
-After successful installation, return to terminal 1 and press `Ctrl+C`. The
-password helper deletes its temporary secret tree.
+After installation, press `Ctrl+C` in terminal 1 to delete the temporary hash.
 
 ## Post-Install Hardening
 
-After verifying NixOS firewall and SSH, optionally assign a provider firewall as
-an external defense-in-depth layer:
+After verifying the NixOS firewall and SSH, you can add a provider firewall:
 
 - Allow TCP port `22` for SSH.
 - Allow ICMP for diagnostics.
 - Optionally allow UDP port `41641` for direct Tailscale connections.
 - Drop other unsolicited inbound traffic.
 
-Keep provider console access open while applying provider firewall rules, then
-verify another SSH connection. Tailscale can use DERP relays without UDP 41641.
+Keep console access open while applying these rules, then test SSH again.
+Tailscale can use DERP relays without UDP 41641.
 
 ## Recovery And Maintenance
 
