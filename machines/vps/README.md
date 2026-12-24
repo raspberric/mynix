@@ -1,9 +1,10 @@
-# Contabo VPS Deployment
+# Contabo VPS
 
 This configuration has two separate workflows:
 
-- Use `nixos-anywhere` once to erase the temporary OS and install NixOS.
-- Use `nixos-rebuild` afterward, either from the workstation or on the VPS.
+- For routine updates, use `nixos-rebuild` from the workstation or on the VPS.
+- For a new installation or a reinstall, use `nixos-anywhere`. This erases the
+  target disk. See [Install or Reinstall NixOS](#install-or-reinstall-nixos).
 
 `machines/vps/instance.nix` contains reviewed machine facts and must remain
 committed with `deploymentReady = true` after installation. SSH public keys live
@@ -12,7 +13,134 @@ Nix store.
 
 Run workstation commands from the repository root unless stated otherwise.
 
-## Initial Installation
+## Rebuild From Workstation
+
+This is the preferred routine for a small VPS: configuration builds locally,
+then its closure is copied and activated remotely. Root SSH remains disabled;
+activation uses `xpo` and asks for the sudo password.
+
+The VPS config makes `xpo` a trusted Nix user so it can import custom paths
+built on the workstation. Nix trusted users have root-equivalent control through
+the daemon; this is appropriate only because `xpo` is the sole administrator.
+
+From the workstation repository:
+
+```bash
+export SERVER_IPV4="YOUR_SERVER_IPV4"
+export SSH_KEY="$HOME/.ssh/id_ed25519"
+export NIX_SSHOPTS="-i $SSH_KEY -o IdentitiesOnly=yes"
+
+nixos-rebuild build --flake .#vps
+
+nixos-rebuild dry-activate \
+  --flake .#vps \
+  --target-host "xpo@$SERVER_IPV4" \
+  --ask-sudo-password
+
+nixos-rebuild switch \
+  --flake .#vps \
+  --target-host "xpo@$SERVER_IPV4" \
+  --ask-sudo-password
+```
+
+For bootloader or network changes, keep Contabo console access open and use
+`nixos-rebuild boot` instead of `switch`, then reboot deliberately.
+
+The password hash already exists on the VPS. Do not run the password helper or
+pass `--extra-files` again for normal rebuilds.
+
+An existing VPS that predates the trusted-user setting must apply it once from
+inside VPS before workstation pushes can succeed:
+
+```bash
+cd "$HOME/config"
+git pull --ff-only
+sudo nixos-rebuild switch --flake .#vps
+```
+
+## Rebuild On The VPS
+
+The repository is public, but nixos-anywhere installs only the built system, not
+the source checkout. Connect from the workstation:
+
+```bash
+ssh -i "$SSH_KEY" "xpo@$SERVER_IPV4"
+```
+
+Then clone the repository inside VPS:
+
+```bash
+git clone https://github.com/raspberric/mynix.git "$HOME/config"
+cd "$HOME/config"
+```
+
+For each later update, push the reviewed commit from the workstation, then run
+inside VPS:
+
+```bash
+cd "$HOME/config"
+git pull --ff-only
+
+nixos-rebuild build --flake .#vps
+nixos-rebuild dry-activate --flake .#vps --sudo
+nixos-rebuild switch --flake .#vps --sudo
+```
+
+Do not rerun `vps-facts`: committed `instance.nix` is the machine definition,
+not data to regenerate during updates.
+
+## Rebuild Safety
+
+Both rebuild methods evaluate the same `nixosConfigurations.vps` and produce the
+same result when they use the same commit and `flake.lock`.
+
+Normal `nixos-rebuild` does not format or repartition disks. Disko is destructive
+only when invoked explicitly, including through the initial nixos-anywhere Disko
+phase. Changing `disk-config.nix` alone also does not migrate an existing disk.
+
+Never use `nixos-anywhere` for routine updates.
+
+## Hermes Agent
+
+The VPS runs Hermes as the unprivileged `hermes` system user. It uses the
+localhost-only LiteLLM `free-coding` pool and runs every terminal tool call in
+a rootless, resource-limited Podman sandbox. Neither Hermes nor LiteLLM opens
+a public firewall port.
+
+After deploying the configuration, connect over SSH as `xpo` and use the
+shared CLI state directly:
+
+```bash
+hermes
+```
+
+The gateway starts at boot. Starting it also starts its required LiteLLM
+dependency:
+
+```bash
+sudo systemctl start hermes-agent
+sudo systemctl stop hermes-agent
+sudo systemctl restart hermes-agent
+sudo systemctl status hermes-agent
+sudo journalctl -u hermes-agent -f
+```
+
+Keep provider credentials in `/etc/litellm/credentials.env`; do not add them
+to the Nix configuration or Hermes state. Confirm the sandbox runtime after
+starting Hermes:
+
+```bash
+sudo -u hermes env XDG_RUNTIME_DIR=/run/hermes-agent podman info
+```
+
+Hermes sandbox containers are deliberately isolated from host project
+directories. To let an agent work on a repository, clone it from within the
+Hermes session or add an explicit, reviewed volume mount to the Hermes service
+configuration.
+
+## Install or Reinstall NixOS
+
+**Warning: This procedure erases all data on the selected disk.**
 
 ### 1. Connect To Temporary Linux
 
@@ -182,131 +310,6 @@ Expected secret ownership and mode are `root:root 600`. Enroll Tailscale with
 
 After successful installation, return to terminal 1 and press `Ctrl+C`. The
 password helper deletes its temporary secret tree.
-
-## Rebuild From Workstation
-
-This is the preferred routine for a small VPS: configuration builds locally,
-then its closure is copied and activated remotely. Root SSH remains disabled;
-activation uses `xpo` and asks for the sudo password.
-
-The VPS config makes `xpo` a trusted Nix user so it can import custom paths
-built on the workstation. Nix trusted users have root-equivalent control through
-the daemon; this is appropriate only because `xpo` is the sole administrator.
-
-From the workstation repository:
-
-```bash
-export SERVER_IPV4="YOUR_SERVER_IPV4"
-export SSH_KEY="$HOME/.ssh/id_ed25519"
-export NIX_SSHOPTS="-i $SSH_KEY -o IdentitiesOnly=yes"
-
-nixos-rebuild build --flake .#vps
-
-nixos-rebuild dry-activate \
-  --flake .#vps \
-  --target-host "xpo@$SERVER_IPV4" \
-  --ask-sudo-password
-
-nixos-rebuild switch \
-  --flake .#vps \
-  --target-host "xpo@$SERVER_IPV4" \
-  --ask-sudo-password
-```
-
-For bootloader or network changes, keep Contabo console access open and use
-`nixos-rebuild boot` instead of `switch`, then reboot deliberately.
-
-The password hash already exists on the VPS. Do not run the password helper or
-pass `--extra-files` again for normal rebuilds.
-
-An existing VPS that predates the trusted-user setting must apply it once from
-inside VPS before workstation pushes can succeed:
-
-```bash
-cd "$HOME/config"
-git pull --ff-only
-sudo nixos-rebuild switch --flake .#vps
-```
-
-## Rebuild On The VPS
-
-The repository is public, but nixos-anywhere installs only the built system, not
-the source checkout. Connect from the workstation:
-
-```bash
-ssh -i "$SSH_KEY" "xpo@$SERVER_IPV4"
-```
-
-Then clone the repository inside VPS:
-
-```bash
-git clone https://github.com/raspberric/mynix.git "$HOME/config"
-cd "$HOME/config"
-```
-
-For each later update, push the reviewed commit from the workstation, then run
-inside VPS:
-
-```bash
-cd "$HOME/config"
-git pull --ff-only
-
-nixos-rebuild build --flake .#vps
-nixos-rebuild dry-activate --flake .#vps --sudo
-nixos-rebuild switch --flake .#vps --sudo
-```
-
-Do not rerun `vps-facts`: committed `instance.nix` is the machine definition,
-not data to regenerate during updates.
-
-## Hermes Agent
-
-The VPS runs Hermes as the unprivileged `hermes` system user. It uses the
-localhost-only LiteLLM `free-coding` pool and runs every terminal tool call in
-a rootless, resource-limited Podman sandbox. Neither Hermes nor LiteLLM opens
-a public firewall port.
-
-After deploying the configuration, connect over SSH as `xpo` and use the
-shared CLI state directly:
-
-```bash
-hermes
-```
-
-The gateway starts at boot. Starting it also starts its required LiteLLM
-dependency:
-
-```bash
-sudo systemctl start hermes-agent
-sudo systemctl stop hermes-agent
-sudo systemctl restart hermes-agent
-sudo systemctl status hermes-agent
-sudo journalctl -u hermes-agent -f
-```
-
-Keep provider credentials in `/etc/litellm/credentials.env`; do not add them
-to the Nix configuration or Hermes state. Confirm the sandbox runtime after
-starting Hermes:
-
-```bash
-sudo -u hermes env XDG_RUNTIME_DIR=/run/hermes-agent podman info
-```
-
-Hermes sandbox containers are deliberately isolated from host project
-directories. To let an agent work on a repository, clone it from within the
-Hermes session or add an explicit, reviewed volume mount to the Hermes service
-configuration.
-
-## Rebuild Safety
-
-Both rebuild methods evaluate the same `nixosConfigurations.vps` and produce the
-same result when they use the same commit and `flake.lock`.
-
-Normal `nixos-rebuild` does not format or repartition disks. Disko is destructive
-only when invoked explicitly, including through the initial nixos-anywhere Disko
-phase. Changing `disk-config.nix` alone also does not migrate an existing disk.
-
-Never use `nixos-anywhere` for routine updates.
 
 ## Post-Install Hardening
 
