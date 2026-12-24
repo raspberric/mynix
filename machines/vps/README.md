@@ -200,7 +200,7 @@ Review `machines/vps/instance.nix` manually:
 Verify the selected disk against the temporary host:
 
 ```bash
-DISK="$(nix eval --raw --expr '(import ./machines/vps/instance.nix).disk')"
+DISK="$(nix eval --raw --file machines/vps/instance.nix disk)"
 ssh -i "$SSH_KEY" "root@$SERVER_IPV4" \
   "readlink -f '$DISK'; lsblk -dn -o NAME,PATH,SIZE,TYPE,MODEL,SERIAL '$DISK'"
 ```
