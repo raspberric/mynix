@@ -130,12 +130,12 @@
         ];
       };
 
-      vps = nixpkgs.lib.nixosSystem {
-        specialArgs.vpsInstance = import ./machines/vps/instance.nix;
+      bumblebee = nixpkgs.lib.nixosSystem {
+        specialArgs.vpsInstance = import ./machines/vps/bumblebee/instance.nix;
         modules = [
           nixpkgsConfig
           disko.nixosModules.disko
-          ./machines/vps/configuration.nix
+          ./machines/vps/bumblebee/configuration.nix
           hermesAgent.nixosModules.default
           (import ./software/modules/virtualization.nix {inherit pkgs unstable;})
           {

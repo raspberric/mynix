@@ -5,15 +5,10 @@
     content = {
       type = "gpt";
       partitions = {
-        bios = {
-          size = "1M";
-          type = "EF02";
-          priority = 1;
-        };
         ESP = {
           size = "512M";
           type = "EF00";
-          priority = 2;
+          priority = 1;
           content = {
             type = "filesystem";
             format = "vfat";
@@ -23,7 +18,7 @@
         };
         root = {
           size = "100%";
-          priority = 3;
+          priority = 2;
           content = {
             type = "filesystem";
             format = "ext4";
