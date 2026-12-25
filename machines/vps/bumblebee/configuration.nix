@@ -3,12 +3,22 @@
   vpsInstance,
   ...
 }: let
-  authorizedKeys = import ./authorized-keys.nix;
+  authorizedKeys = import ../authorized-keys.nix;
+  hardwareConfig = ./hardware-configuration.nix;
 in {
+  imports = [
+    ./disk-config.nix
+    ../../../software/common/sessionVariables.nix
+    ../../../software/modules/optimize.nix
+    ../../../software/llms/litellm/litellm.nix
+    ../../../software/services/hermes.nix
+    ../../../software/devshells/nix-ld.nix
+  ] ++ lib.optional (builtins.pathExists hardwareConfig) hardwareConfig;
+
   assertions = [
     {
       assertion = vpsInstance.deploymentReady;
-      message = "Set deploymentReady = true in machines/vps/instance.nix after verifying every generated value.";
+      message = "Set deploymentReady = true in machines/vps/bumblebee/instance.nix after verifying the target disk and boot mode.";
     }
     {
       assertion = authorizedKeys != [];
@@ -16,25 +26,35 @@ in {
     }
     {
       assertion = !lib.hasInfix "REPLACE_WITH" vpsInstance.disk;
-      message = "Replace placeholder VPS disk path with a value verified on the target.";
+      message = "Replace placeholder Bumblebee disk path with a value verified on the target.";
     }
     {
       assertion = lib.hasPrefix "/dev/disk/by-id/" vpsInstance.disk;
-      message = "Use a stable /dev/disk/by-id path for the Contabo VPS disk.";
+      message = "Use a stable /dev/disk/by-id path for the Bumblebee disk.";
     }
     {
       assertion = builtins.match ".*-part[0-9]+" vpsInstance.disk == null;
       message = "Use a whole-disk ID, not a /dev/disk/by-id/*-partN partition path.";
     }
     {
-      assertion = vpsInstance.interface != "replace-me";
-      message = "Replace placeholder VPS network interface with a value verified on the target.";
+      assertion = vpsInstance.bootMode == "uefi";
+      message = "Bumblebee requires UEFI boot mode.";
+    }
+    {
+      assertion = builtins.pathExists hardwareConfig;
+      message = "Generate and import machines/vps/bumblebee/hardware-configuration.nix before installing Bumblebee.";
     }
   ];
 
   system.stateVersion = "26.05";
 
-  boot.tmp.cleanOnBoot = true;
+  boot = {
+    tmp.cleanOnBoot = true;
+    loader = {
+      systemd-boot.enable = true;
+      efi.canTouchEfiVariables = true;
+    };
+  };
 
   nix = {
     settings = {
@@ -46,19 +66,18 @@ in {
   };
 
   networking = {
-    hostName = "xpo-vps";
-    enableIPv6 = false;
+    hostName = "bumblebee";
+    useDHCP = true;
     firewall = {
       enable = true;
       allowPing = true;
-      allowedUDPPorts = [41641];
     };
   };
 
   users.mutableUsers = false;
   users.users.xpo = {
     isNormalUser = true;
-    description = "Xpo user for vps";
+    description = "Xpo";
     extraGroups = ["wheel"];
     hashedPasswordFile = "/etc/nixos/secrets/xpo-password-hash";
     openssh.authorizedKeys.keys = authorizedKeys;
@@ -68,6 +87,17 @@ in {
   security.sudo.wheelNeedsPassword = true;
 
   services = {
+    logind.settings.Login = {
+      HandleLidSwitch = "ignore";
+      HandleLidSwitchExternalPower = "ignore";
+      HandleLidSwitchDocked = "ignore";
+    };
+
+    tailscale = {
+      enable = true;
+      openFirewall = true;
+    };
+
     openssh = {
       enable = true;
       openFirewall = true;

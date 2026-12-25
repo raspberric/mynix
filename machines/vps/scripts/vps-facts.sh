@@ -165,4 +165,4 @@ chmod 644 "$output_tmp"
 mv "$output_tmp" "$output"
 
 printf 'Wrote %s with deploymentReady = false.\n' "$output"
-printf 'Verify disk and network values against Contabo, then set deploymentReady = true.\n'
+printf 'Verify disk and network values against the target, then set deploymentReady = true.\n'

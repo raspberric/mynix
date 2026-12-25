@@ -130,21 +130,13 @@
         ];
       };
 
-      vps = nixpkgs.lib.nixosSystem {
-        specialArgs.vpsInstance = import ./machines/vps/instance.nix;
+      bumblebee = nixpkgs.lib.nixosSystem {
+        specialArgs.vpsInstance = import ./machines/vps/bumblebee/instance.nix;
         modules = [
           nixpkgsConfig
           disko.nixosModules.disko
-          ./machines/vps/configuration.nix
-          ./machines/vps/contabo.nix
-          ./machines/vps/disk-config.nix
-          ./software/common/sessionVariables.nix
-          ./software/modules/optimize.nix
-          ./software/llms/litellm/litellm.nix
+          ./machines/vps/bumblebee/configuration.nix
           hermesAgent.nixosModules.default
-          ./software/services/hermes.nix
-          ./software/modules/tailscale.nix
-          ./software/devshells/nix-ld.nix
           (import ./software/modules/virtualization.nix {inherit pkgs unstable;})
           {
             nixpkgs.hostPlatform = system;
