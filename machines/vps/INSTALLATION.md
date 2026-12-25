@@ -118,8 +118,13 @@ nix run .#nixos-anywhere -- \
   machines/vps/bumblebee/hardware-configuration.nix
 ```
 
+Before Disko runs, `nixos-anywhere` runs `nixos-generate-config` over SSH on
+Bumblebee's temporary installer. It saves the output to
+`machines/vps/bumblebee/hardware-configuration.nix` in the workstation's repo.
+The workstation imports this file when it builds `.#bumblebee` in step 4.
+
 Check that the generated file does not duplicate file systems managed by Disko.
-nixos-anywhere marks the new file as intent-to-add so the Git flake can see it.
+`nixos-anywhere` marks the new file as intent-to-add so the Git flake can see it.
 If you booted a NixOS installer USB instead, use its `root` SSH account as
 `SETUP_HOST` and run the same command; nixos-anywhere skips kexec when it detects
 the installer.
@@ -136,10 +141,12 @@ ssh -i "$SSH_KEY" "root@$SERVER_IPV4" \
   "grep -Eq '^VARIANT_ID=(installer|\"installer\")$' /etc/os-release && lsblk -dn -o NAME,PATH,SIZE,TYPE,MODEL,SERIAL '$DISK'"
 ```
 
-Update `SERVER_IPV4` if the address changed. If the SSH host key changed, verify
-the fingerprint at the target console before removing the old entry with
-`ssh-keygen -R "$SERVER_IPV4"`. Stop if you cannot confirm installer access and
-the target disk. Do not assume the old host is still the intended installer.
+Update `SERVER_IPV4` if the address changed. The standard kexec installer
+normally reuses the old system's SSH host keys, so keep the trusted entry in
+`known_hosts`. A USB installer can present a different key. If SSH reports a
+new or changed key, verify it through a trusted console before accepting it
+or replacing an existing entry. Do not proceed until the SSH check confirms
+both the installer and the target disk.
 
 ## 4. Prepare the password and build
 
