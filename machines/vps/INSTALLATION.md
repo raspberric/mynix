@@ -1,324 +1,210 @@
-# First NixOS Server Installation over SSH
+# Install NixOS with nixos-anywhere
 
-Use `nixos-anywhere`, Disko, and a Nix flake to install NixOS on a spare laptop.
+Run workstation commands from the repository root. Use the `nixos-anywhere`
+package pinned by this flake. The commands install Bumblebee, the only server
+currently managed here. The VPS notes describe what to change for a future host.
 
-**Plan:** Prepare and test the configuration on your workstation. Boot a temporary NixOS installer on the laptop. Check SSH. Then erase the target disk and install NixOS.
+> **Data loss:** Disko erases the selected disk. Back up your data and keep
+> physical access or a provider console available until the new system works.
 
-**All commands run on the workstation unless a step says otherwise.** This example uses NixOS **26.11**, an **x86-64 laptop**, **UEFI**, **one disk**, **ext4**, and **wired Ethernet**.
+## 1. Connect and check the target
 
-> **WARNING — DATA LOSS:** This procedure erases the disk that you set in `disk-config.nix`. Make a backup first. Keep physical access to the laptop for recovery.
-
-## 1. Check the laptop and network
-
-On the workstation, connect to the laptop's current Linux system:
-
-```sh
-ssh user@192.168.1.50
-```
-
-Run these commands **on the laptop**:
+Set these variables on the workstation. Replace the sample address and SSH user:
 
 ```sh
-uname -m
-lsblk -o NAME,SIZE,MODEL,TYPE,MOUNTPOINTS
-ls -l /dev/disk/by-id/
-test -d /sys/firmware/efi && echo UEFI || echo BIOS
-free -h
-sudo -n true
+export SERVER_IPV4=192.168.0.42
+export SSH_KEY="$HOME/.ssh/id_ed25519"
+export SETUP_HOST="user@$SERVER_IPV4"
 ```
 
-- Record the **correct disk ID**. Use `/dev/disk/by-id/...`, not `/dev/sda` if possible.
-- Confirm **UEFI** before you use the example below. BIOS needs a different bootloader setup.
-- Confirm SSH access as `root`, or as a user with **password-free sudo**. The example uses `user` before `kexec` and `root` after `kexec`.
-- Connect the laptop by **Ethernet**. The standard `nixos-anywhere` kexec installer does **not** support Wi-Fi networks.
-- The laptop must run compatible Linux with `kexec` support. It needs at least **1.5 GB of physical RAM** for this method.
-- Reserve `192.168.1.50` for the Ethernet MAC address in your router's DHCP settings. Use your actual address in all commands.
+Confirm that your public key is in [`authorized-keys.nix`](authorized-keys.nix)
+for final `xpo` access. The temporary Linux system must also allow this key, but
+it can use a different account. Use `root` or an account with password-free sudo.
 
-> **CAUTION — LOSS OF ACCESS:** The laptop can get a different IP address after `kexec` or reboot. Check the address in your router if SSH fails. A failed `kexec` or network driver can require physical recovery.
+### Bumblebee laptop
 
-## 2. Create the flake on the workstation
+Use wired Ethernet. Reserve the IP address for the Ethernet MAC address on the
+router so you can reconnect after kexec and reboot. Check the address again if
+SSH stops responding. Boot in UEFI mode. The laptop must allow the kexec
+installer to start and the configured systemd-boot loader to run; check Secure
+Boot before proceeding.
 
-Create these files in a new directory. You can later move them into your main flake.
+### VPS (including Contabo)
 
-```text
-nixos-server/
-├── flake.nix
-└── hosts/laptop-server/
-    ├── configuration.nix
-    ├── disk-config.nix
-    └── hardware-configuration.nix
-```
+Start with a temporary Linux system such as Ubuntu. Use a VM, not a container,
+and provision at least 2 GiB of RAM. Record the assigned IPv4 address, prefix
+and gateway from the provider. Use `root@$SERVER_IPV4` for `SETUP_HOST` if the
+provider gives you root access. Install your SSH public key in the temporary OS
+if necessary. Keep the provider console or rescue system available.
 
-Create the directory and initialize Git:
+There is no VPS flake target yet. Add one with its own disk, boot and network
+settings before following this guide for a VPS. Do not run the `.#bumblebee`
+commands on a VPS.
+
+### Preflight (both targets)
 
 ```sh
-mkdir -p nixos-server/hosts/laptop-server
-cd nixos-server
-git init
+ssh -i "$SSH_KEY" "$SETUP_HOST" exit
+nix run .#vps-kexec-probe -- -i "$SSH_KEY" "$SETUP_HOST"
 ```
 
-**`flake.nix`**:
+The probe checks prerequisites, including 1.5 GiB of physical RAM and kexec
+support. A pass does not guarantee that the installer will boot. If kexec is
+not available, boot Bumblebee from a NixOS installer USB, or use the VPS
+provider's rescue system and run the probe again. An installer must have SSH
+access and the correct public key before you can continue.
 
-```nix
-{
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-    disko.url = "github:nix-community/disko";
-    disko.inputs.nixpkgs.follows = "nixpkgs";
-  };
-
-  outputs = { nixpkgs, disko, ... }: {
-    nixosConfigurations.laptop-server = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      modules = [
-        disko.nixosModules.disko
-        ./hosts/laptop-server/disk-config.nix
-        ./hosts/laptop-server/configuration.nix
-        ./hosts/laptop-server/hardware-configuration.nix
-      ];
-    };
-  };
-}
-```
-
-**`hosts/laptop-server/configuration.nix`**:
-
-```nix
-{ ... }:
-{
-  networking.hostName = "laptop-server";
-  networking.networkmanager.enable = true;
-
-  services.openssh = {
-    enable = true;
-    openFirewall = true;
-    settings = {
-      PermitRootLogin = "prohibit-password";
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-    };
-  };
-
-  users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 REPLACE_WITH_YOUR_PUBLIC_KEY workstation"
-  ];
-
-  # UEFI boot only.
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
-
-  # Keep the server awake when you close the lid.
-  services.logind.settings.Login = {
-    HandleLidSwitch = "ignore";
-    HandleLidSwitchExternalPower = "ignore";
-    HandleLidSwitchDocked = "ignore";
-  };
-
-  system.stateVersion = "26.11";
-}
-```
-
-On the **workstation**, get your public key with `cat ~/.ssh/id_ed25519.pub`. Replace the sample key with the **full public key**. Do not copy the private key into the flake.
-
-> **WARNING — SSH LOCKOUT:** The final NixOS system does not use the old OS SSH settings. You must enable OpenSSH and add the correct public key as shown above. Confirm that the wired network works before the final reboot.
-
-**`hosts/laptop-server/disk-config.nix`**:
-
-```nix
-{ ... }:
-{
-  disko.devices.disk.main = {
-    type = "disk";
-    device = "/dev/disk/by-id/REPLACE_WITH_THE_REAL_DISK_ID";
-    content = {
-      type = "gpt";
-      partitions = {
-        ESP = {
-          size = "1G";
-          type = "EF00";
-          content = {
-            type = "filesystem";
-            format = "vfat";
-            mountpoint = "/boot";
-            mountOptions = [ "umask=0077" ];
-          };
-        };
-        root = {
-          size = "100%";
-          content = {
-            type = "filesystem";
-            format = "ext4";
-            mountpoint = "/";
-          };
-        };
-      };
-    };
-  };
-}
-```
-
-> **WARNING — WRONG DISK:** Check the disk ID against `lsblk` and `/dev/disk/by-id/`. Disko will remove existing partitions and data from this disk during installation.
-
-Create a **temporary** hardware file:
-
-**`hosts/laptop-server/hardware-configuration.nix`**:
-
-```nix
-{ ... }: {}
-```
-
-This file lets Nix evaluate your initial flake. `nixos-anywhere` will replace it with the real hardware configuration.
-
-## 3. Check the initial configuration (safe)
-
-On the workstation:
+## 2. Check the disk and network
 
 ```sh
-nix flake lock
-git add -N flake.nix flake.lock hosts/laptop-server/*.nix
-nix flake check
-nix eval --raw .#nixosConfigurations.laptop-server.config.system.build.toplevel.drvPath
-nix run github:nix-community/nixos-anywhere -- \
-  --flake .#laptop-server --vm-test
+nix run .#vps-facts -- \
+  --output machines/vps/bumblebee/instance.nix -i "$SSH_KEY" "$SETUP_HOST"
 ```
 
-`--vm-test` tests the Disko layout and NixOS installation in a VM. It does **not** change the laptop's disk. It needs working virtualization support on the workstation.
-
-`nix flake check` does not replace the explicit NixOS evaluation, build, or VM test. The temporary hardware file also cannot prove that the laptop will boot.
-
-## 4. Boot the temporary installer and detect hardware
-
-> **CAUTION — SERVICE INTERRUPTION:** `kexec` stops the old OS and boots a temporary installer in RAM. Your SSH session will close. The old disk is **not formatted** in this step, but the old OS stops running. Do not start this step without a recovery plan.
-
-On the workstation:
+This replaces the selected file and sets `deploymentReady = false`. If there
+are multiple disks, rerun with `--disk /dev/disk/by-id/WHOLE_DISK_ID` before the
+SSH arguments. Check the selected ID on the target:
 
 ```sh
-nix run github:nix-community/nixos-anywhere -- \
-  --flake .#laptop-server \
-  --target-host user@192.168.1.50 \
-  -i ~/.ssh/id_ed25519 \
-  --phases kexec \
-  --generate-hardware-config nixos-generate-config \
-    ./hosts/laptop-server/hardware-configuration.nix
+DISK=$(nix eval --raw --file machines/vps/bumblebee/instance.nix disk)
+ssh -i "$SSH_KEY" "$SETUP_HOST" \
+  "readlink -f '$DISK'; lsblk -dn -o NAME,PATH,SIZE,TYPE,MODEL,SERIAL '$DISK'"
 ```
 
-Replace `user` with the account that has password-free sudo; if you can log in as root, use `root@192.168.1.50`. The `-i` option uses your workstation's existing SSH key. The installer uses its **own SSH settings**, not the final `configuration.nix`. The hardware file is generated on the laptop and saved to your workstation. Disko does not run in this phase.
+The path must identify the intended whole disk, not a `-partN` link, and
+`TYPE` must be `disk`. Check it again from the installer before erasing it.
 
-**Check SSH before you continue:**
+### Bumblebee laptop
+
+Verify `bootMode = "uefi"`. Bumblebee uses DHCP, so the IPv4 fields are
+observations, not static settings. Check that the Ethernet interface and the
+router's reservation are correct. Disko makes a 512 MiB EFI system partition
+mounted at `/boot` and an ext4 root partition. systemd-boot writes UEFI boot
+entries.
+
+### VPS (including Contabo)
+
+Verify the interface, IP address, prefix and gateway against the provider's
+values. When the provider requires static IPv4, disable DHCP, set the address and
+prefix on that interface, and use the provider's gateway. Use resolvers that the
+VM can reach. Check the interface name in the installer as well as the temporary
+OS. A static configuration for the installed system does not supply network
+access to the installer.
+
+The old Contabo setup imported the NixOS `profiles/qemu-guest.nix` module for
+its virtual hardware; it did not use a generated `hardware-configuration.nix`.
+Use this profile only for a compatible QEMU VM. Keep the Disko layout and
+bootloader settings consistent with the VM's actual boot mode:
+
+| Boot mode | Disko | GRUB |
+| --- | --- | --- |
+| BIOS | Add a BIOS boot partition (`EF02` on GPT). | Install to the whole disk in `instance.nix`. |
+| UEFI | Add a FAT EFI system partition (`EF00`) at `/boot`. | Use `devices = ["nodev"]`, `efiSupport = true`, and `efiInstallAsRemovable = true` for the EFI fallback path. Keep `efi.canTouchEfiVariables = false` as in the old Contabo setup. |
+
+The old GRUB setup kept up to 10 boot entries (`configurationLimit = 10`).
+Do not copy the VPS bootloader or static network settings to Bumblebee.
+
+## 3. Boot the temporary installer
+
+Kexec interrupts the temporary Linux system, but this phase does not run Disko.
+It should leave the target in the installer for the remaining steps.
+
+### Bumblebee laptop: generate hardware configuration
 
 ```sh
-ssh -i ~/.ssh/id_ed25519 root@192.168.1.50
-cat /etc/os-release
-lsblk
+nix run .#nixos-anywhere -- \
+  --flake .#bumblebee --target-host "$SETUP_HOST" -i "$SSH_KEY" \
+  --phases kexec --generate-hardware-config nixos-generate-config \
+  machines/vps/bumblebee/hardware-configuration.nix
 ```
 
-Confirm that `/etc/os-release` shows `VARIANT_ID=installer`. Exit the SSH shell. If you cannot reconnect, **do not run the disk step**. Check the laptop's new IP address or use its screen and keyboard.
+Check that the generated file does not duplicate file systems managed by Disko.
+nixos-anywhere marks the new file as intent-to-add so the Git flake can see it.
+If you booted a NixOS installer USB instead, use its `root` SSH account as
+`SETUP_HOST` and run the same command; nixos-anywhere skips kexec when it detects
+the installer.
 
-> **CAUTION — SSH HOST KEY:** The installer can have a different SSH host key. Verify the change before you remove an old `known_hosts` entry with `ssh-keygen -R 192.168.1.50`. Never turn off host-key checks as a permanent fix.
+### VPS: use the guest profile
 
-## 5. Validate the real configuration (safe)
+Use the VPS's own flake target and keep `--phases kexec`. If the guest profile
+covers the VM's hardware, omit `--generate-hardware-config` and its arguments.
 
-On the workstation, check the generated file. It should contain hardware settings but no duplicate `fileSystems` definitions; Disko defines the file systems.
+### Check installer access (both targets)
 
 ```sh
-git add flake.nix flake.lock hosts/laptop-server/*.nix
-nix flake check
-nix eval --raw .#nixosConfigurations.laptop-server.config.system.build.toplevel.drvPath
-nix build --no-link .#nixosConfigurations.laptop-server.config.system.build.toplevel
-nix build --no-link .#nixosConfigurations.laptop-server.config.system.build.diskoScript
-nix run github:nix-community/nixos-anywhere -- \
-  --flake .#laptop-server --vm-test
+ssh -i "$SSH_KEY" "root@$SERVER_IPV4" \
+  "grep -Eq '^VARIANT_ID=(installer|\"installer\")$' /etc/os-release && lsblk -dn -o NAME,PATH,SIZE,TYPE,MODEL,SERIAL '$DISK'"
 ```
 
-All builds run on the **workstation**. These commands do not format the laptop's disk. For a different target CPU architecture, use a compatible remote builder or cross-build setup.
+Update `SERVER_IPV4` if the address changed. If the SSH host key changed, verify
+the fingerprint at the target console before removing the old entry with
+`ssh-keygen -R "$SERVER_IPV4"`. Stop if you cannot confirm installer access and
+the target disk. Do not assume the old host is still the intended installer.
 
-Before installation, confirm all these items:
+## 4. Prepare the password and build
 
-- [ ] The backup is complete.
-- [ ] The target disk ID is correct.
-- [ ] The laptop uses UEFI. Secure Boot will permit the selected bootloader (or it is disabled).
-- [ ] The full SSH public key is in `configuration.nix`.
-- [ ] NetworkManager and OpenSSH are enabled.
-- [ ] SSH to the **temporary installer** works.
-- [ ] NixOS and Disko builds and the VM test pass.
-
-## 6. Install NixOS (destructive)
-
-> **DANGER — DISK ERASE:** The next command removes the data and partitions on the target disk. Do not run it until you complete the checks above.
->
-> **DANGER — WRONG ENVIRONMENT:** The command skips `kexec`. Confirm that the laptop is **still in the temporary installer**, not the old installed OS.
-
-On the workstation:
+Set `deploymentReady = true` in the selected `instance.nix` only after you
+verify the values and the intended output. In a second workstation terminal,
+run `nix run .#vps-password-hash` and leave it running. Copy its printed
+`export secret_dir=...` command into the first terminal. The helper keeps the
+`xpo` sudo password hash outside Git and the Nix store.
 
 ```sh
-nix run github:nix-community/nixos-anywhere -- \
-  --flake .#laptop-server \
-  --target-host root@192.168.1.50 \
-  -i ~/.ssh/id_ed25519 \
-  --build-on local \
-  --phases disko,install,reboot
+nix build --no-link .#nixosConfigurations.bumblebee.config.system.build.toplevel
+nix build --no-link .#nixosConfigurations.bumblebee.config.system.build.diskoScript
 ```
 
-The command creates the partitions, installs NixOS, and reboots the laptop. `--build-on local` builds on the workstation. If this build mode does not support your target architecture, choose a suitable builder.
-
-## 7. Check the new server
-
-After the reboot, reconnect from the workstation:
+Both builds must pass. You can also test the layout in a local VM:
 
 ```sh
-ssh -i ~/.ssh/id_ed25519 root@192.168.1.50
+nix run .#nixos-anywhere -- --flake .#bumblebee --vm-test
 ```
 
-If SSH reports a changed host key, verify that the new NixOS system caused the change. Then update the `known_hosts` entry.
+A VM test does not check the actual disk, target hardware or provider network.
 
-Run these commands **on the laptop**:
+## 5. Install NixOS
+
+> **Disk erase:** Check that the target is still the temporary installer and
+> that the build selects the disk checked in step 3. The next command formats
+> that disk, installs NixOS, and reboots.
 
 ```sh
-cat /etc/os-release
-systemctl status sshd --no-pager
-ip addr
+nix run .#nixos-anywhere -- \
+  --flake .#bumblebee --target-host "root@$SERVER_IPV4" -i "$SSH_KEY" \
+  --build-on local --phases disko,install,reboot \
+  --copy-host-keys --extra-files "$secret_dir"
+```
+
+`--copy-host-keys` preserves the verified installer's SSH server identity in
+NixOS. It does not copy your workstation's private key or authorize user logins.
+
+## 6. Verify the installed system
+
+Keep the verified installer entry in your workstation's `known_hosts` and
+connect as `xpo`, not `root`. If SSH reports an unexpected key, stop. Use a
+trusted console to check the server fingerprint with
+`ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` before replacing
+any entry.
+
+```sh
+ssh -i "$SSH_KEY" "xpo@$SERVER_IPV4"
+```
+
+On the installed system:
+
+```sh
+sudo --validate
+sudo test -s /etc/nixos/secrets/xpo-password-hash
+sudo stat -c '%U:%G %a %n' /etc/nixos/secrets/xpo-password-hash
+systemctl --failed
+ip -4 route
+getent ahostsv4 cache.nixos.org
 findmnt /
 ```
 
-Check that NixOS runs, SSH works, and the root file system is mounted. Test that the laptop stays awake when you close its lid.
-
-Commit the generated hardware file and configuration on your workstation:
-
-```sh
-git add flake.nix flake.lock hosts/laptop-server/
-git commit -m "Add laptop NixOS server"
-```
-
-## 8. Apply later changes
-
-Edit the flake on the **workstation**. Build and deploy with:
-
-```sh
-nix build --no-link .#nixosConfigurations.laptop-server.config.system.build.toplevel
-nixos-rebuild switch --flake .#laptop-server \
-  --target-host root@192.168.1.50
-```
-
-This does **not** run Disko. Do not run `nixos-anywhere` again for routine system updates. Use `nixos-rebuild` instead.
-
-## Problems to watch for
-
-| Problem | What to do |
-| --- | --- |
-| SSH fails after `kexec` | Check DHCP and the IP address. Use Ethernet. Have physical recovery ready. |
-| SSH fails after installation | Check the final SSH public key, firewall, network, and host key. |
-| No boot after installation | Check UEFI/BIOS mode, Secure Boot, and bootloader settings. |
-| Flake cannot find a file | In a Git flake, use `git add` or `git add -N` for new files. |
-| Installation fails due to low RAM | Use local builds. Use a USB installer if `kexec` cannot run. |
-| Laptop suspends | Check lid settings and other power-management services. |
-| Encrypted disk stops unattended boot | Configure remote unlock before you use full-disk encryption. |
-
-**Fallback:** If `kexec` fails, boot a NixOS installer USB with physical access. Start SSH in that installer, then use `nixos-anywhere` from the workstation.
-
-## References
-
-- [nixos-anywhere quickstart](https://nix-community.github.io/nixos-anywhere/quickstart.html)
-- [nixos-anywhere CLI options and phases](https://github.com/nix-community/nixos-anywhere/blob/main/docs/cli.md)
-- [nixos-anywhere system requirements](https://nix-community.github.io/nixos-anywhere/)
-- [Disko examples](https://github.com/nix-community/disko/tree/master/example)
-- [NixOS installation manual](https://nixos.org/manual/nixos/stable/)
+Expect `root:root 600` for the hash. Check `/boot` on UEFI targets. On
+Bumblebee, close the lid and confirm that SSH remains available. On the VPS,
+verify the provider route and test a fresh SSH login after changing any provider
+firewall rules. If using Tailscale, enroll with `sudo tailscale up` and test
+access again. Stop the password helper with `Ctrl+C` to remove the temporary
+copy of the hash. Keep the installed copy for future activations.
