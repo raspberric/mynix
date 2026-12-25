@@ -6,13 +6,12 @@
   authorizedKeys = import ./authorized-keys.nix;
 in {
   imports = [
-    ./contabo.nix
     ./disk-config.nix
-    ../../software/common/sessionVariables.nix
-    ../../software/modules/optimize.nix
-    ../../software/llms/litellm/litellm.nix
-    ../../software/services/hermes.nix
-    ../../software/devshells/nix-ld.nix
+    ../../../software/common/sessionVariables.nix
+    ../../../software/modules/optimize.nix
+    ../../../software/llms/litellm/litellm.nix
+    ../../../software/services/hermes.nix
+    ../../../software/devshells/nix-ld.nix
   ];
 
   assertions = [
